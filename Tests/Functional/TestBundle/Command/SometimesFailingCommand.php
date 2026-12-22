@@ -2,24 +2,25 @@
 
 namespace JMS\JobQueueBundle\Tests\Functional\TestBundle\Command;
 
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputInterface;
 
-class SometimesFailingCommand  extends Command
+#[AsCommand(name: 'jms-job-queue:sometimes-failing-cmd')]
+class SometimesFailingCommand extends Command
 {
-    protected function configure()
+    protected function configure(): void
     {
         $this
-            ->setName('jms-job-queue:sometimes-failing-cmd')
             ->addArgument('time', InputArgument::REQUIRED)
         ;
     }
 
-    protected function execute(InputInterface $input, OutputInterface $output)
+    protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $expired = time() - $input->getArgument('time');
+        $expired = time() - (int) $input->getArgument('time');
 
         if ($expired <= 6) {
             sleep(4);

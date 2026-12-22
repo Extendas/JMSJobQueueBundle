@@ -8,8 +8,7 @@ use JMS\JobQueueBundle\Tests\Functional\TestBundle\Entity\Train;
 
 use JMS\JobQueueBundle\Tests\Functional\TestBundle\Entity\Wagon;
 
-use PHPUnit\Framework\Constraint\LogicalNot;
-use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Doctrine\ORM\EntityManager;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\Event\StateChangeEvent;
@@ -23,7 +22,7 @@ class JobManagerTest extends BaseTestCase
     /** @var JobManager */
     private $jobManager;
 
-    /** @var EventDispatcher */
+    /** @var EventDispatcherInterface&\PHPUnit\Framework\MockObject\MockObject */
     private $dispatcher;
 
     public function testGetOne()
@@ -38,16 +37,15 @@ class JobManagerTest extends BaseTestCase
         $this->assertSame($a2, $this->jobManager->getJob('a'));
     }
 
-    /**
-     * @expectedException RuntimeException
-     * @expectedExceptionMessage Found no job for command
-     */
     public function testGetOneThrowsWhenNotFound()
     {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Found no job for command');
+
         $this->jobManager->getJob('foo');
     }
 
-    public function getOrCreateIfNotExists()
+    public function testGetOrCreateIfNotExists()
     {
         $a = $this->jobManager->getOrCreateIfNotExists('a');
         $this->assertSame($a, $this->jobManager->getOrCreateIfNotExists('a'));
@@ -177,18 +175,18 @@ class JobManagerTest extends BaseTestCase
         $this->em->persist($b);
         $this->em->flush();
 
-        $this->dispatcher->expects($this->at(0))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new StateChangeEvent($a, 'terminated'));
-        $this->dispatcher->expects($this->at(1))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new StateChangeEvent($b, 'canceled'));
+        $dispatched = $this->recordStateChangeEvents();
 
         $this->assertEquals('running', $a->getState());
         $this->assertEquals('pending', $b->getState());
         $this->jobManager->closeJob($a, 'terminated');
         $this->assertEquals('terminated', $a->getState());
         $this->assertEquals('canceled', $b->getState());
+
+        $this->assertSame(array(
+            array('jms_job_queue.job_state_change', $a, 'terminated'),
+            array('jms_job_queue.job_state_change', $b, 'canceled'),
+        ), $dispatched->getArrayCopy());
     }
 
     public function testCloseJobDoesNotCreateRetryJobsWhenCanceled()
@@ -202,19 +200,18 @@ class JobManagerTest extends BaseTestCase
         $this->em->persist($b);
         $this->em->flush();
 
-        $this->dispatcher->expects($this->at(0))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new StateChangeEvent($a, 'canceled'));
-
-        $this->dispatcher->expects($this->at(1))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new StateChangeEvent($b, 'canceled'));
+        $dispatched = $this->recordStateChangeEvents();
 
         $this->jobManager->closeJob($a, 'canceled');
         $this->assertEquals('canceled', $a->getState());
         $this->assertCount(0, $a->getRetryJobs());
         $this->assertEquals('canceled', $b->getState());
         $this->assertCount(0, $b->getRetryJobs());
+
+        $this->assertSame(array(
+            array('jms_job_queue.job_state_change', $a, 'canceled'),
+            array('jms_job_queue.job_state_change', $b, 'canceled'),
+        ), $dispatched->getArrayCopy());
     }
 
     public function testCloseJobDoesNotCreateMoreThanAllowedRetries()
@@ -225,15 +222,7 @@ class JobManagerTest extends BaseTestCase
         $this->em->persist($a);
         $this->em->flush();
 
-        $this->dispatcher->expects($this->at(0))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new StateChangeEvent($a, 'failed'));
-        $this->dispatcher->expects($this->at(1))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new LogicalNot($this->equalTo(new StateChangeEvent($a, 'failed'))));
-        $this->dispatcher->expects($this->at(2))
-            ->method('dispatch')
-            ->with('jms_job_queue.job_state_change', new LogicalNot($this->equalTo(new StateChangeEvent($a, 'failed'))));
+        $dispatched = $this->recordStateChangeEvents();
 
         $this->assertCount(0, $a->getRetryJobs());
         $this->jobManager->closeJob($a, 'failed');
@@ -252,8 +241,15 @@ class JobManagerTest extends BaseTestCase
         $this->assertEquals('terminated', $a->getRetryJobs()->last()->getState());
         $this->assertEquals('terminated', $a->getState());
 
+        // Only the original job's first failure and the retry jobs themselves dispatch state changes.
+        $this->assertSame(array(
+            array('jms_job_queue.job_state_change', $a, 'failed'),
+            array('jms_job_queue.job_state_change', $a->getRetryJobs()->first(), 'failed'),
+            array('jms_job_queue.job_state_change', $a->getRetryJobs()->last(), 'terminated'),
+        ), $dispatched->getArrayCopy());
+
         $this->em->clear();
-        $reloadedA = $this->em->find('JMSJobQueueBundle:Job', $a->getId());
+        $reloadedA = $this->em->find(Job::class, $a->getId());
         $this->assertCount(2, $reloadedA->getRetryJobs());
     }
 
@@ -277,7 +273,7 @@ class JobManagerTest extends BaseTestCase
         $this->em->clear();
         $this->assertNotSame($defEm, $this->em);
 
-        $reloadedJ = $this->em->find('JMSJobQueueBundle:Job', $j->getId());
+        $reloadedJ = $this->em->find(Job::class, $j->getId());
 
         $reloadedWagon = $reloadedJ->findRelatedEntity('JMS\JobQueueBundle\Tests\Functional\TestBundle\Entity\Wagon');
         $reloadedWagon->state = 'broken';
@@ -287,15 +283,33 @@ class JobManagerTest extends BaseTestCase
         $this->assertTrue($defEm->contains($reloadedWagon->train));
     }
 
+    /**
+     * Records every state change dispatched through the mocked event dispatcher as [event name, job, new state].
+     */
+    private function recordStateChangeEvents(): \ArrayObject
+    {
+        $dispatched = new \ArrayObject();
+        $this->dispatcher->method('dispatch')
+            ->willReturnCallback(function (object $event, ?string $eventName = null) use ($dispatched): object {
+                if ($event instanceof StateChangeEvent) {
+                    $dispatched[] = array($eventName, $event->getJob(), $event->getNewState());
+                }
+
+                return $event;
+            });
+
+        return $dispatched;
+    }
+
     protected function setUp(): void
     {
         $this->createClient();
         $this->importDatabaseSchema();
 
-        $this->dispatcher = $this->createMock('Symfony\Component\EventDispatcher\EventDispatcherInterface');
+        $this->dispatcher = $this->createMock(EventDispatcherInterface::class);
         $this->em = self::$kernel->getContainer()->get('doctrine')->getManagerForClass(Job::class);
         $this->jobManager = new JobManager(
-            self::$kernel->getContainer()->get('doctrine'),
+            $this->em,
             $this->dispatcher,
             new ExponentialRetryScheduler()
         );

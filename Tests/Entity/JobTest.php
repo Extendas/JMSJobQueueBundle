@@ -18,6 +18,7 @@
 
 namespace JMS\JobQueueBundle\Tests\Entity;
 
+use PHPUnit\Framework\Attributes\Depends;
 use JMS\JobQueueBundle\Entity\Job;
 use PHPUnit\Framework\TestCase;
 
@@ -36,18 +37,15 @@ class JobTest extends TestCase
         return $job;
     }
 
-    /**
-     * @depends testConstruct
-     * @expectedException JMS\JobQueueBundle\Exception\InvalidStateTransitionException
-     */
+    #[Depends('testConstruct')]
     public function testInvalidTransition(Job $job)
     {
+        $this->expectException(\JMS\JobQueueBundle\Exception\InvalidStateTransitionException::class);
+
         $job->setState('failed');
     }
 
-    /**
-     * @depends testConstruct
-     */
+    #[Depends('testConstruct')]
     public function testStateToRunning(Job $job)
     {
         $job->setState('running');
@@ -59,9 +57,7 @@ class JobTest extends TestCase
         return $job;
     }
 
-    /**
-     * @depends testStateToRunning
-     */
+    #[Depends('testStateToRunning')]
     public function testStateToFailed(Job $job)
     {
         $job = clone $job;
@@ -70,9 +66,7 @@ class JobTest extends TestCase
         $this->assertEquals('failed', $job->getState());
     }
 
-    /**
-     * @depends testStateToRunning
-     */
+    #[Depends('testStateToRunning')]
     public function testStateToTerminated(Job $job)
     {
         $job = clone $job;
@@ -81,9 +75,7 @@ class JobTest extends TestCase
         $this->assertEquals('terminated', $job->getState());
     }
 
-    /**
-     * @depends testStateToRunning
-     */
+    #[Depends('testStateToRunning')]
     public function testStateToFinished(Job $job)
     {
         $job = clone $job;
@@ -145,12 +137,11 @@ class JobTest extends TestCase
         $this->assertSame($b, $a->getDependencies()->first());
     }
 
-    /**
-     * @expectedException \LogicException
-     * @expectedExceptionMessage You cannot add dependencies to a job which might have been started already.
-     */
     public function testAddDependencyToRunningJob()
     {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('You cannot add dependencies to a job which might have been started already.');
+
         $job = new Job('a');
         $job->setState(Job::STATE_RUNNING);
         $this->setField($job, 'id', 1);
@@ -170,18 +161,14 @@ class JobTest extends TestCase
         return $a;
     }
 
-    /**
-     * @depends testAddRetryJob
-     */
+    #[Depends('testAddRetryJob')]
     public function testIsRetryJob(Job $a)
     {
         $this->assertFalse($a->isRetryJob());
         $this->assertTrue($a->getRetryJobs()->get(0)->isRetryJob());
     }
 
-    /**
-     * @depends testAddRetryJob
-     */
+    #[Depends('testAddRetryJob')]
     public function testGetOriginalJob(Job $a)
     {
         $this->assertSame($a, $a->getOriginalJob());
@@ -248,7 +235,6 @@ class JobTest extends TestCase
     private function setField($obj, $field, $value)
     {
         $ref = new \ReflectionProperty($obj, $field);
-        $ref->setAccessible(true);
         $ref->setValue($obj, $value);
     }
 }

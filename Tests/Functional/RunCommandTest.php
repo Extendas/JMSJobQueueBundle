@@ -2,8 +2,8 @@
 
 namespace JMS\JobQueueBundle\Tests\Functional;
 
+use PHPUnit\Framework\Attributes\Group;
 use JMS\JobQueueBundle\Entity\Job;
-use Symfony\Component\Console\Output\Output;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 
@@ -27,7 +27,7 @@ class RunCommandTest extends BaseTestCase
         $this->assertEquals($expectedOutput, $output);
         $this->assertEquals('failed', $a->getState());
         $this->assertEquals('', $a->getOutput());
-        $this->assertContains('Command "adoigjaoisdjfijasodifjoiajsdf" is not defined.', $a->getErrorOutput());
+        $this->assertStringContainsString('Command "adoigjaoisdjfijasodifjoiajsdf" is not defined.', $a->getErrorOutput());
         $this->assertEquals('canceled', $b->getState());
     }
 
@@ -45,15 +45,13 @@ class RunCommandTest extends BaseTestCase
     {
         $job = new Job('jms-job-queue:successful-cmd');
         $this->em->persist($job);
-        $this->em->flush($job);
+        $this->em->flush();
 
         $this->runConsoleCommand(array('--max-runtime' => 1, '--worker-name' => 'test'));
         $this->assertEquals('finished', $job->getState());
     }
 
-    /**
-     * @group queues
-     */
+    #[Group('queues')]
     public function testQueueWithLimitedConcurrentJobs()
     {
         $outputFile = tempnam(sys_get_temp_dir(), 'job-output');
@@ -85,9 +83,7 @@ OUTPUT
         );
     }
 
-    /**
-     * @group queues
-     */
+    #[Group('queues')]
     public function testQueueWithMoreThanOneConcurrentJob()
     {
         $outputFile = tempnam(sys_get_temp_dir(), 'job-output');
@@ -118,9 +114,7 @@ OUTPUT
         );
     }
 
-    /**
-     * @group queues
-     */
+    #[Group('queues')]
     public function testSingleRestrictedQueue()
     {
         $a = new Job('jms-job-queue:successful-cmd');
@@ -137,9 +131,7 @@ OUTPUT
         $this->assertEquals(Job::STATE_PENDING, $c->getState());
     }
 
-    /**
-     * @group queues
-     */
+    #[Group('queues')]
     public function testMultipleRestrictedQueues()
     {
         $a = new Job('jms-job-queue:successful-cmd');
@@ -156,9 +148,7 @@ OUTPUT
         $this->assertEquals(Job::STATE_FINISHED, $c->getState());
     }
 
-    /**
-     * @group queues
-     */
+    #[Group('queues')]
     public function testNoRestrictedQueue()
     {
         $a = new Job('jms-job-queue:successful-cmd');
@@ -175,15 +165,13 @@ OUTPUT
         $this->assertEquals(Job::STATE_FINISHED, $c->getState());
     }
 
-    /**
-     * @group retry
-     */
+    #[Group('retry')]
     public function testRetry()
     {
         $job = new Job('jms-job-queue:sometimes-failing-cmd', array(time()));
         $job->setMaxRetries(5);
         $this->em->persist($job);
-        $this->em->flush($job);
+        $this->em->flush();
 
         $this->runConsoleCommand(array('--max-runtime' => 12, '--verbose' => null, '--worker-name' => 'test'));
 
@@ -197,15 +185,13 @@ OUTPUT
         $job = new Job('jms-job-queue:never-ending');
         $job->setMaxRuntime(1);
         $this->em->persist($job);
-        $this->em->flush($job);
+        $this->em->flush();
 
         $this->runConsoleCommand(array('--max-runtime' => 1, '--worker-name' => 'test'));
         $this->assertEquals('terminated', $job->getState());
     }
 
-    /**
-     * @group priority
-     */
+    #[Group('priority')]
     public function testJobsWithHigherPriorityAreStartedFirst()
     {
         $job = new Job('jms-job-queue:successful-cmd');
@@ -229,9 +215,7 @@ OUTPUT
         );
     }
 
-    /**
-     * @group priority
-     */
+    #[Group('priority')]
     public function testJobsAreStartedInCreationOrderWhenPriorityIsEqual()
     {
         $job = new Job('jms-job-queue:successful-cmd', array(), true, Job::DEFAULT_QUEUE, Job::PRIORITY_HIGH);
@@ -256,14 +240,12 @@ OUTPUT
 
     }
 
-    /**
-     * @group exception
-     */
+    #[Group('exception')]
     public function testExceptionStackTraceIsSaved()
     {
         $job = new Job('jms-job-queue:throws-exception-cmd');
         $this->em->persist($job);
-        $this->em->flush($job);
+        $this->em->flush();
 
         $this->assertNull($job->getStackTrace());
         $this->assertNull($job->getMemoryUsage());
@@ -290,7 +272,7 @@ OUTPUT
         $this->app->setAutoExit(false);
         $this->app->setCatchExceptions(false);
 
-        $this->em = self::$kernel->getContainer()->get('doctrine')->getManagerForClass('JMSJobQueueBundle:Job');
+        $this->em = self::$kernel->getContainer()->get('doctrine')->getManagerForClass(Job::class);
     }
 
     private function runConsoleCommand(array $args = array())
@@ -302,24 +284,5 @@ OUTPUT
         $this->app->run(new ArrayInput($args), $output);
 
         return $output->getOutput();
-    }
-}
-
-class MemoryOutput extends Output
-{
-    private $output;
-
-    protected function doWrite($message, $newline)
-    {
-        $this->output .= $message;
-
-        if ($newline) {
-            $this->output .= "\n";
-        }
-    }
-
-    public function getOutput()
-    {
-        return $this->output;
     }
 }

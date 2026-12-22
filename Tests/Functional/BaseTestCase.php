@@ -24,6 +24,11 @@ class BaseTestCase extends WebTestCase
 
     private function importSchemaForEm(EntityManager $em)
     {
+        // doctrine/orm 3.8 deprecates the legacy schema API, older versions don't have the editor API.
+        if (method_exists($em->getConfiguration(), 'setUseSchemaEditorApi')) {
+            $em->getConfiguration()->setUseSchemaEditorApi(true);
+        }
+
         $metadata = $em->getMetadataFactory()->getAllMetadata();
         if (!empty($metadata)) {
             $schemaTool = new \Doctrine\ORM\Tools\SchemaTool($em);

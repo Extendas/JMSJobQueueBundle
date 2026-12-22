@@ -1,8 +1,14 @@
 framework:
     secret: test
     test: true
+    http_method_override: false
+    assets: ~
+    handle_all_throwables: true
+    php_errors:
+        log: true
     router:
         resource: "%kernel.project_dir%/config/routing.yml"
+        utf8: true
 
 services:
     JMS\JobQueueBundle\Tests\Functional\TestBundle\Command\:
