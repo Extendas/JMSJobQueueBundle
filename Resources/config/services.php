@@ -9,6 +9,7 @@ use JMS\JobQueueBundle\Entity\Listener\ManyToAnyListener;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\Retry\ExponentialRetryScheduler;
 use JMS\JobQueueBundle\Twig\JobQueueExtension;
+use Psr\Container\ContainerInterface as PsrContainerInterface;
 
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
@@ -19,7 +20,8 @@ return static function (ContainerConfigurator $container): void {
             service('parameter_bag'),
             service('jms_job_queue.entity_repository.job_manager'),
         ])
-        ->call('setContainer', [service('service_container')])
+        // The subscriber's own service locator (not the full container), which exposes the private services AbstractController uses.
+        ->call('setContainer', [service(PsrContainerInterface::class)])
         ->tag('container.service_subscriber');
 
     $services->alias(JobController::class, 'jms_job_queue.controller.job_controller')
