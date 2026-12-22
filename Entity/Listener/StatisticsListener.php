@@ -3,10 +3,11 @@
 namespace JMS\JobQueueBundle\Entity\Listener;
 
 use Doctrine\DBAL\Schema\SchemaException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Doctrine\Persistence\Mapping\MappingException;
-
 use JMS\JobQueueBundle\Entity\Job;
+
 class StatisticsListener
 {
     /**
@@ -15,18 +16,21 @@ class StatisticsListener
      */
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void
     {
-        $schema = $event->getSchema();
-
         // When using multiple entity managers ignore events that are triggered by other entity managers.
         if ($event->getEntityManager()->getMetadataFactory()->isTransient(Job::class)) {
             return;
         }
 
-        $table = $schema->createTable('jms_job_statistics');
-        $table->addColumn('job_id', 'bigint', array('notnull' => true, 'unsigned' => true));
-        $table->addColumn('characteristic', 'string', array('length' => 30, 'notnull' => true));
-        $table->addColumn('createdAt', 'datetime', array('notnull' => true));
-        $table->addColumn('charValue', 'float', array('notnull' => true));
-        $table->setPrimaryKey(array('job_id', 'characteristic', 'createdAt'));
+        AuxiliaryTable::add(
+            $event,
+            'jms_job_statistics',
+            array(
+                'job_id' => array('type' => Types::BIGINT, 'unsigned' => true),
+                'characteristic' => array('type' => Types::STRING, 'length' => 30),
+                'createdAt' => array('type' => Types::DATETIME_MUTABLE),
+                'charValue' => array('type' => Types::FLOAT),
+            ),
+            array('job_id', 'characteristic', 'createdAt')
+        );
     }
 }

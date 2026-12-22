@@ -4,6 +4,7 @@ namespace JMS\JobQueueBundle\Entity\Listener;
 
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Schema\SchemaException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Doctrine\Persistence\Mapping\MappingException;
@@ -92,18 +93,21 @@ class ManyToAnyListener
      */
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void
     {
-        $schema = $event->getSchema();
-
         // When using multiple entity managers ignore events that are triggered by other entity managers.
         if ($event->getEntityManager()->getMetadataFactory()->isTransient(Job::class)) {
             return;
         }
 
-        $table = $schema->createTable('jms_job_related_entities');
-        $table->addColumn('job_id', 'bigint', array('notnull' => true, 'unsigned' => true));
-        $table->addColumn('related_class', 'string', array('notnull' => true, 'length' => 150));
-        $table->addColumn('related_id', 'string', array('notnull' => true, 'length' => 100));
-        $table->setPrimaryKey(array('job_id', 'related_class', 'related_id'));
-        $table->addForeignKeyConstraint('jms_jobs', array('job_id'), array('id'));
+        AuxiliaryTable::add(
+            $event,
+            'jms_job_related_entities',
+            array(
+                'job_id' => array('type' => Types::BIGINT, 'unsigned' => true),
+                'related_class' => array('type' => Types::STRING, 'length' => 150),
+                'related_id' => array('type' => Types::STRING, 'length' => 100),
+            ),
+            array('job_id', 'related_class', 'related_id'),
+            array('table' => 'jms_jobs', 'columns' => array('job_id'), 'referencedColumns' => array('id'))
+        );
     }
 }
