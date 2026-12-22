@@ -10,11 +10,13 @@ use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\OptimisticLockException;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(name: CleanUpCommand::COMMAND_NAME, description: 'Cleans up jobs which exceed the maximum retention time.')]
 class CleanUpCommand extends Command
 {
     public const COMMAND_NAME = 'jms-job-queue:clean-up';
@@ -24,20 +26,14 @@ class CleanUpCommand extends Command
 
     public function __construct(EntityManagerInterface $entityManager, JobManager $jobManager)
     {
-        parent::__construct(self::COMMAND_NAME);
+        parent::__construct();
         $this->entityManager = $entityManager;
         $this->jobManager = $jobManager;
-    }
-
-    public static function getDefaultName(): string
-    {
-        return self::COMMAND_NAME;
     }
 
     protected function configure(): void
     {
         $this
-            ->setDescription('Cleans up jobs which exceed the maximum retention time.')
             ->addOption('max-retention', null, InputOption::VALUE_REQUIRED, 'The maximum retention time (value must be parsable by DateTime).', '7 days')
             ->addOption('max-retention-succeeded', null, InputOption::VALUE_REQUIRED, 'The maximum retention time for succeeded jobs (value must be parsable by DateTime).', '1 hour')
             ->addOption('per-call', null, InputOption::VALUE_REQUIRED, 'The maximum number of jobs to clean-up per call.', 1000)
@@ -130,7 +126,7 @@ class CleanUpCommand extends Command
 
             $this->entityManager->remove($job);
 
-            if ($count >= $input->getOption('per-call')) {
+            if ($count >= (int) $input->getOption('per-call')) {
                 break;
             }
         }
@@ -144,7 +140,7 @@ class CleanUpCommand extends Command
      * @throws ORMException
      * @throws OptimisticLockException
      */
-    private function resolveDependencies(Job $job)
+    private function resolveDependencies(Job $job): void
     {
         // If this job has failed, or has otherwise not succeeded, we need to set the
         // incoming dependencies to failed if that has not been done already.

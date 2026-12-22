@@ -24,7 +24,7 @@ use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\Event\NewOutputEvent;
 use JMS\JobQueueBundle\Event\StateChangeEvent;
 use JMS\JobQueueBundle\Exception\InvalidArgumentException;
-use Symfony\Bridge\Doctrine\ManagerRegistry;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -33,6 +33,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
+#[AsCommand(name: RunCommand::COMMAND_NAME, description: 'Runs jobs from the queue.')]
 class RunCommand extends Command
 {
     public const COMMAND_NAME = 'jms-job-queue:run';
@@ -52,7 +53,7 @@ class RunCommand extends Command
 
     public function __construct(EntityManagerInterface $entityManager, JobManager $jobManager, EventDispatcherInterface $dispatcher, array $queueOptionsDefault, array $queueOptions)
     {
-        parent::__construct(self::COMMAND_NAME);
+        parent::__construct();
 
         $this->entityManager = $entityManager;
         $this->jobManager = $jobManager;
@@ -61,15 +62,9 @@ class RunCommand extends Command
         $this->queueOptions = $queueOptions;
     }
 
-    public static function getDefaultName(): string
-    {
-        return self::COMMAND_NAME;
-    }
-
     protected function configure(): void
     {
         $this
-            ->setDescription('Runs jobs from the queue.')
             ->addOption('max-runtime', 'r', InputOption::VALUE_REQUIRED, 'The maximum runtime in seconds.', 900)
             ->addOption('max-concurrent-jobs', 'j', InputOption::VALUE_REQUIRED, 'The maximum number of concurrent jobs.', 4)
             ->addOption('idle-time', null, InputOption::VALUE_REQUIRED, 'Time to sleep when the queue ran out of jobs.', 2)
@@ -85,12 +80,11 @@ class RunCommand extends Command
     {
         $startTime = time();
 
-        if ($input->hasOption('X-Database'))
-        {
+        if ($input->hasOption('X-Database')) {
             $this->databaseConnection = $input->getOption('X-Database');
         }
 
-        $maxRuntime = (integer) $input->getOption('max-runtime');
+        $maxRuntime = (int) $input->getOption('max-runtime');
         if ($maxRuntime <= 0) {
             throw new InvalidArgumentException('The maximum runtime must be greater than zero.');
         }
@@ -99,12 +93,12 @@ class RunCommand extends Command
             $maxRuntime += random_int(-120, 120);
         }
 
-        $maxJobs = (integer) $input->getOption('max-concurrent-jobs');
+        $maxJobs = (int) $input->getOption('max-concurrent-jobs');
         if ($maxJobs <= 0) {
             throw new InvalidArgumentException('The maximum number of jobs per queue must be greater than zero.');
         }
 
-        $idleTime = (integer) $input->getOption('idle-time');
+        $idleTime = (int) $input->getOption('idle-time');
         if ($idleTime <= 0) {
             throw new InvalidArgumentException('Time to sleep when idling must be greater than zero.');
         }
@@ -125,7 +119,7 @@ class RunCommand extends Command
         }
 
         $this->env = $input->getOption('env');
-        $this->verbose = $input->getOption('verbose');
+        $this->verbose = (bool) $input->getOption('verbose');
         $this->output = $output;
 
         if ($this->verbose) {
@@ -181,7 +175,7 @@ class RunCommand extends Command
             $this->startJobs($workerName, $idleTime, $maxJobs, $restrictedQueues, $queueOptionsDefaults, $queueOptions);
 
             $waitTimeInMs = random_int(500, 1000);
-            usleep($waitTimeInMs * 1E3);
+            usleep($waitTimeInMs * 1000);
         }
 
         if ($this->verbose) {
@@ -245,11 +239,11 @@ class RunCommand extends Command
     private function getMaxConcurrentJobs($queue, array $queueOptionsDefaults, array $queueOptions, $maxConcurrentJobs): int
     {
         if (isset($queueOptions[$queue]['max_concurrent_jobs'])) {
-            return (integer) $queueOptions[$queue]['max_concurrent_jobs'];
+            return (int) $queueOptions[$queue]['max_concurrent_jobs'];
         }
 
         if (isset($queueOptionsDefaults['max_concurrent_jobs'])) {
-            return (integer) $queueOptionsDefaults['max_concurrent_jobs'];
+            return (int) $queueOptionsDefaults['max_concurrent_jobs'];
         }
 
         return $maxConcurrentJobs;
@@ -402,7 +396,7 @@ class RunCommand extends Command
      *
      * In such an error condition, these jobs are cleaned-up on restart of this command.
      */
-    private function cleanUpStaleJobs($workerName): void
+    private function cleanUpStaleJobs(string $workerName): void
     {
         /** @var Job[] $staleJobs */
         $staleJobs = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.state = :running AND (j.workerName = :worker OR j.workerName IS NULL)', Job::class))
@@ -420,7 +414,7 @@ class RunCommand extends Command
 
             $args = $this->getBasicCommandLineArgs();
             $args[] = 'jms-job-queue:mark-incomplete';
-            $args[] = $job->getId();
+            $args[] = (string) $job->getId();
 
             // We use a separate process to clean up.
             $proc = new Process($args);
@@ -440,8 +434,7 @@ class RunCommand extends Command
             '--env='.$this->env
         );
 
-        if ($this->databaseConnection)
-        {
+        if ($this->databaseConnection) {
             $args[] = "--X-Database={$this->databaseConnection}";
         }
 

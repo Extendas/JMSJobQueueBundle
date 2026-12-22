@@ -430,7 +430,7 @@ class Job
 
     public function setRuntime($time)
     {
-        $this->runtime = (integer) $time;
+        $this->runtime = (int) $time;
     }
 
     public function getMemoryUsage()
@@ -489,7 +489,7 @@ class Job
 
     public function setMaxRuntime($time)
     {
-        $this->maxRuntime = (integer) $time;
+        $this->maxRuntime = (int) $time;
     }
 
     public function getMaxRuntime()
@@ -509,7 +509,7 @@ class Job
 
     public function setMaxRetries($tries)
     {
-        $this->maxRetries = (integer) $tries;
+        $this->maxRetries = (int) $tries;
     }
 
     public function isRetryAllowed()

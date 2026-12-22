@@ -2,12 +2,10 @@
 
 namespace JMS\JobQueueBundle\Console;
 
-use Doctrine\DBAL\Statement;
-use Doctrine\DBAL\Types\Type;
-
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use JMS\JobQueueBundle\Entity\Job;
 use Symfony\Bundle\FrameworkBundle\Console\Application as BaseApplication;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -21,8 +19,7 @@ use Symfony\Component\HttpKernel\KernelInterface;
  */
 class Application extends BaseApplication
 {
-    private $insertStatStmt;
-    private $input;
+    private ?InputInterface $input = null;
 
     public function __construct(KernelInterface $kernel)
     {
@@ -40,14 +37,14 @@ class Application extends BaseApplication
             $this->saveDebugInformation();
 
             return $rs;
-        } catch (\Exception $ex) {
+        } catch (\Throwable $ex) {
             $this->saveDebugInformation($ex);
 
             throw $ex;
         }
     }
 
-    private function saveDebugInformation(\Exception $ex = null)
+    private function saveDebugInformation(?\Throwable $ex = null): void
     {
         if ( ! $this->input->hasOption('jms-job-id') || null === $jobId = $this->input->getOption('jms-job-id')) {
             return;
@@ -59,18 +56,18 @@ class Application extends BaseApplication
                 'id' => $jobId,
                 'memoryUsage' => memory_get_peak_usage(),
                 'memoryUsageReal' => memory_get_peak_usage(true),
-                'trace' => serialize($ex ? FlattenException::create($ex) : null),
+                'trace' => serialize($ex ? FlattenException::createFromThrowable($ex) : null),
             ),
             array(
-                'id' => \PDO::PARAM_INT,
-                'memoryUsage' => \PDO::PARAM_INT,
-                'memoryUsageReal' => \PDO::PARAM_INT,
-                'trace' => \PDO::PARAM_LOB,
+                'id' => ParameterType::INTEGER,
+                'memoryUsage' => ParameterType::INTEGER,
+                'memoryUsageReal' => ParameterType::INTEGER,
+                'trace' => ParameterType::LARGE_OBJECT,
             )
         );
     }
 
-    private function getConnection()
+    private function getConnection(): Connection
     {
         return $this->getKernel()->getContainer()->get('doctrine')->getManagerForClass(Job::class)->getConnection();
     }
