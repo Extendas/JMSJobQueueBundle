@@ -15,6 +15,10 @@ jms_job_queue:
 
 The web interface also needs `symfony/asset` with `framework.assets` enabled.
 
+### Statistics
+
+The `statistics` option is removed, together with the `jms_job_statistics` table. Nothing has written to that table since the statistics recording was removed earlier. Remove `statistics:` from your `jms_job_queue` config. Your next schema diff or migration will drop the table.
+
 ### Commands
 
 The commands no longer have a static `getDefaultName()` method. Use the `COMMAND_NAME` constants instead, e.g. `RunCommand::COMMAND_NAME`.

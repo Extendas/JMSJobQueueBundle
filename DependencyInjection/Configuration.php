@@ -37,10 +37,6 @@ class Configuration implements ConfigurationInterface
         $treeBuilder = new TreeBuilder('jms_job_queue');
         $rootNode = $treeBuilder->getRootNode();
 
-        $rootNode
-            ->children()
-            ->booleanNode('statistics')->defaultTrue()->end();
-
         $defaultOptionsNode = $rootNode
             ->children()
             ->arrayNode('queue_options_defaults')

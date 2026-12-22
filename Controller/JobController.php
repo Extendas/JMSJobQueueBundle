@@ -2,14 +2,11 @@
 
 namespace JMS\JobQueueBundle\Controller;
 
-use Doctrine\DBAL\Exception;
-use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\View\JobFilter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,18 +15,15 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class JobController extends AbstractController
 {
-    private ContainerBagInterface $containerBag;
     private JobManager $jobManager;
     private EntityManagerInterface $entityManager;
 
     public function __construct(
         EntityManagerInterface $entityManager,
-        ContainerBagInterface $containerBag,
         JobManager $jobManager
     )
     {
         $this->entityManager = $entityManager;
-        $this->containerBag = $containerBag;
         $this->jobManager = $jobManager;
     }
 
@@ -81,9 +75,6 @@ class JobController extends AbstractController
         ));
     }
 
-    /**
-     * @throws Exception
-     */
     #[Route('/{id}', name: 'jms_jobs_details')]
     public function detailsAction(Job $job): Response
     {
@@ -97,54 +88,10 @@ class JobController extends AbstractController
             );
         }
 
-        $statisticData = $statisticOptions = array();
-        if ($this->containerBag->get('jms_job_queue.statistics')) {
-            $dataPerCharacteristic = array();
-            $result = $this->entityManager->getConnection()->executeQuery(
-                "SELECT * FROM jms_job_statistics WHERE job_id = :id",
-                array('id' => $job->getId()),
-                array('id' => ParameterType::INTEGER)
-            );
-            foreach ($result->iterateAssociative() as $row) {
-                $dataPerCharacteristic[$row['characteristic']][] = array(
-                    // hack because postgresql lower-cases all column names.
-                    array_key_exists('createdAt', $row) ? $row['createdAt'] : $row['createdat'],
-                    array_key_exists('charValue', $row) ? $row['charValue'] : $row['charvalue'],
-                );
-            }
-
-            if ($dataPerCharacteristic) {
-                $statisticData = array(array_merge(array('Time'), $chars = array_keys($dataPerCharacteristic)));
-                $startTime = strtotime($dataPerCharacteristic[$chars[0]][0][0]);
-                $endTime = strtotime($dataPerCharacteristic[$chars[0]][count($dataPerCharacteristic[$chars[0]])-1][0]);
-                $scaleFactor = $endTime - $startTime > 300 ? 1/60 : 1;
-
-                // This assumes that we have the same number of rows for each characteristic.
-                for ($i=0,$c=count(reset($dataPerCharacteristic)); $i<$c; $i++) {
-                    $row = array((strtotime($dataPerCharacteristic[$chars[0]][$i][0]) - $startTime) * $scaleFactor);
-                    foreach ($chars as $name) {
-                        $value = (float) $dataPerCharacteristic[$name][$i][1];
-
-                        switch ($name) {
-                            case 'memory':
-                                $value /= 1024 * 1024;
-                                break;
-                        }
-
-                        $row[] = $value;
-                    }
-
-                    $statisticData[] = $row;
-                }
-            }
-        }
-
         return $this->render('@JMSJobQueue/Job/details.html.twig', array(
             'job' => $job,
             'relatedEntities' => $relatedEntities,
             'incomingDependencies' => $this->jobManager->getIncomingDependencies($job),
-            'statisticData' => $statisticData,
-            'statisticOptions' => $statisticOptions,
         ));
     }
 

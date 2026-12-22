@@ -46,11 +46,6 @@ class JMSJobQueueExtension extends Extension implements PrependExtensionInterfac
         $loader->load('services.php');
         $loader->load('console.php');
 
-        $container->setParameter('jms_job_queue.statistics', $config['statistics']);
-        if ($config['statistics']) {
-            $loader->load('statistics.php');
-        }
-
         $container->registerForAutoconfiguration(JobScheduler::class)
             ->addTag('jms_job_queue.scheduler');
         $container->registerForAutoconfiguration(CronCommand::class)

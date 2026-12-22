@@ -17,7 +17,6 @@ return static function (ContainerConfigurator $container): void {
     $services->set('jms_job_queue.controller.job_controller', JobController::class)
         ->args([
             service('doctrine.orm.default_entity_manager'),
-            service('parameter_bag'),
             service('jms_job_queue.entity_repository.job_manager'),
         ])
         // The subscriber's own service locator (not the full container), which exposes the private services AbstractController uses.
