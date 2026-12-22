@@ -1,8 +1,10 @@
-JMSJobQueueBundle [![Build Status](https://secure.travis-ci.org/schmittjoh/JMSJobQueueBundle.png?branch=master)](http://travis-ci.org/schmittjoh/JMSJobQueueBundle)
+JMSJobQueueBundle [![CI](https://github.com/Extendas/JMSJobQueueBundle/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Extendas/JMSJobQueueBundle/actions/workflows/ci.yml)
 =================
 
 Documentation: 
 [Resources/doc](http://jmsyst.com/bundles/JMSJobQueueBundle)
+
+Upgrading: [UPGRADE.md](UPGRADE.md)
     
 
 Code License:

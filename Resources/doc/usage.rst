@@ -43,7 +43,8 @@ easily, the job provides a special many-to-any association:
     $em->persist($job);
     $em->flush();
 
-    $em->getRepository('JMSJobQueueBundle:Job')->findJobForRelatedEntity('a', $anyEntity);
+    // $jobManager is the JMS\JobQueueBundle\Entity\Repository\JobManager service (autowirable).
+    $jobManager->findJobForRelatedEntity('a', $anyEntity);
 
 Schedule a Jobs
 ===============
