@@ -12,36 +12,43 @@
         }
     ],
     "require": {
-        "php": "^8.1",
-        "symfony/framework-bundle": "^5.0 || ^6.0",
-        "doctrine/common": "^3.0",
-        "symfony/process": "^5.0 || ^6.0",
-        "symfony/error-handler": "^5.0 || ^6.0"
+        "php": "^8.4",
+        "doctrine/collections": "^2.1",
+        "doctrine/dbal": "^3.6 || ^4.0",
+        "doctrine/doctrine-bundle": "^2.11 || ^3.0",
+        "doctrine/orm": "^2.17 || ^3.0",
+        "doctrine/persistence": "^3.1 || ^4.0",
+        "symfony/config": "^6.4 || ^7.4",
+        "symfony/console": "^6.4 || ^7.4",
+        "symfony/dependency-injection": "^6.4 || ^7.4",
+        "symfony/doctrine-bridge": "^6.4 || ^7.4",
+        "symfony/error-handler": "^6.4 || ^7.4",
+        "symfony/event-dispatcher": "^6.4 || ^7.4",
+        "symfony/framework-bundle": "^6.4 || ^7.4",
+        "symfony/http-foundation": "^6.4 || ^7.4",
+        "symfony/http-kernel": "^6.4 || ^7.4",
+        "symfony/process": "^6.4 || ^7.4",
+        "symfony/routing": "^6.4 || ^7.4"
     },
     "require-dev": {
-        "doctrine/doctrine-fixtures-bundle": "*",
-        "sensio/framework-extra-bundle": "*",
-        "symfony/class-loader": "*",
-        "symfony/yaml": "*",
-        "symfony/browser-kit": "*",
-        "symfony/finder": "*",
-        "symfony/css-selector": "*",
-        "doctrine/doctrine-bundle": "*",
-        "doctrine/orm": "*",
-        "symfony/twig-bundle": "*",
-        "symfony/form": "*",
-        "symfony/validator": "*",
-        "phpunit/phpunit": "^8.0",
-        "symfony/intl": "*"
+        "phpunit/phpunit": "^11.5",
+        "symfony/asset": "^6.4 || ^7.4",
+        "symfony/browser-kit": "^6.4 || ^7.4",
+        "symfony/filesystem": "^6.4 || ^7.4",
+        "symfony/twig-bundle": "^6.4 || ^7.4",
+        "symfony/yaml": "^6.4 || ^7.4"
     },
     "suggest": {
-        "sensio/framework-extra-bundle": "Required when using the webinterface.",
-        "symfony/twig-bundle": "Required when using the webinterface."
+        "symfony/asset": "Required when using the web interface.",
+        "symfony/twig-bundle": "Required when using the web interface."
     },
     "autoload": {
         "psr-0": { "JMS\\JobQueueBundle": "" }
     },
     "target-dir": "JMS/JobQueueBundle",
+    "config": {
+        "sort-packages": true
+    },
     "extra": {
         "branch-alias": {
             "dev-master": "2.0.x-dev"
