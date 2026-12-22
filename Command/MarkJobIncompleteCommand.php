@@ -50,7 +50,7 @@ class MarkJobIncompleteCommand extends Command
         $em = $this->registry->getManagerForClass(Job::class);
 
         /** @var Job|null $job */
-        $job = $em->createQuery("SELECT j FROM ".Job::class." j WHERE j.id = :id")
+        $job = $em->createQuery(sprintf('SELECT j FROM %s j WHERE j.id = :id', Job::class))
             ->setParameter('id', $input->getArgument('job-id'))
             ->getOneOrNullResult();
 

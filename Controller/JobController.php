@@ -2,8 +2,8 @@
 
 namespace JMS\JobQueueBundle\Controller;
 
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
@@ -41,9 +41,10 @@ class JobController extends AbstractController
         $jobFilter = JobFilter::fromRequest($request);
 
         $qb = $this->entityManager->createQueryBuilder();
-        $qb->select('j')->from('JMSJobQueueBundle:Job', 'j')
+        $qb->select('j')->from(Job::class, 'j')
             ->where($qb->expr()->isNull('j.originalJob'))
-            ->orderBy('j.id', 'desc');
+            // Raw DQL part: orderBy('j.id', 'DESC') is deprecated by doctrine/orm 3.8 in favour of an enum older versions don't know.
+            ->add('orderBy', 'j.id DESC');
 
         $lastJobsWithError = $jobFilter->isDefaultPage() ? $this->jobManager->findLastJobsWithError(5) : [];
         foreach ($lastJobsWithError as $i => $job) {
@@ -90,10 +91,10 @@ class JobController extends AbstractController
     {
         $relatedEntities = array();
         foreach ($job->getRelatedEntities() as $entity) {
-            $class = ClassUtils::getClass($entity);
+            $metadata = $this->entityManager->getClassMetadata($entity::class);
             $relatedEntities[] = array(
-                'class' => $class,
-                'id' => json_encode($this->entityManager->getClassMetadata($class)->getIdentifierValues($entity)),
+                'class' => $metadata->getName(),
+                'id' => json_encode($metadata->getIdentifierValues($entity)),
                 'raw' => $entity,
             );
         }
@@ -101,7 +102,12 @@ class JobController extends AbstractController
         $statisticData = $statisticOptions = array();
         if ($this->containerBag->get('jms_job_queue.statistics')) {
             $dataPerCharacteristic = array();
-            foreach ($this->entityManager->getConnection()->executeQuery("SELECT * FROM jms_job_statistics WHERE job_id = ".$job->getId()) as $row) {
+            $result = $this->entityManager->getConnection()->executeQuery(
+                "SELECT * FROM jms_job_statistics WHERE job_id = :id",
+                array('id' => $job->getId()),
+                array('id' => ParameterType::INTEGER)
+            );
+            foreach ($result->iterateAssociative() as $row) {
                 $dataPerCharacteristic[$row['characteristic']][] = array(
                     // hack because postgresql lower-cases all column names.
                     array_key_exists('createdAt', $row) ? $row['createdAt'] : $row['createdat'],

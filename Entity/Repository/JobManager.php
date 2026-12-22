@@ -19,10 +19,9 @@
 namespace JMS\JobQueueBundle\Entity\Repository;
 
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\NonUniqueResultException;
@@ -31,7 +30,6 @@ use Doctrine\ORM\OptimisticLockException;
 use Doctrine\ORM\Query\Parameter;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\Persistence\Mapping\MappingException;
-use Doctrine\Persistence\Proxy;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Event\StateChangeEvent;
 use JMS\JobQueueBundle\Retry\ExponentialRetryScheduler;
@@ -43,7 +41,7 @@ class JobManager
     private EventDispatcherInterface $dispatcher;
     private EntityManagerInterface $entityManager;
     private RetryScheduler $retryScheduler;
-    
+
     public function __construct(EntityManagerInterface $entityManager, EventDispatcherInterface $eventDispatcher, RetryScheduler $retryScheduler)
     {
         $this->entityManager = $entityManager;
@@ -56,9 +54,9 @@ class JobManager
      */
     public function findJob($command, array $args = array())
     {
-        return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.command = :command AND j.args = :args")
+        return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.command = :command AND j.args = :args', Job::class))
             ->setParameter('command', $command)
-            ->setParameter('args', $args, ArrayParameterType::STRING)
+            ->setParameter('args', $args, Types::JSON)
             ->setMaxResults(1)
             ->getOneOrNullResult();
     }
@@ -76,6 +74,8 @@ class JobManager
     }
 
     /**
+     * Note: this flushes the entity manager, so any other pending changes in it are written as well.
+     *
      * @throws ORMException
      * @throws OptimisticLockException
      * @throws NonUniqueResultException
@@ -89,24 +89,24 @@ class JobManager
 
         $job = new Job($command, $args, false);
         $this->entityManager->persist($job);
-        $this->entityManager->flush($job);
+        $this->entityManager->flush();
 
-        $firstJob = $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.command = :command AND j.args = :args ORDER BY j.id ASC")
+        $firstJob = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.command = :command AND j.args = :args ORDER BY j.id ASC', Job::class))
              ->setParameter('command', $command)
-             ->setParameter('args', $args, 'json_array')
+             ->setParameter('args', $args, Types::JSON)
              ->setMaxResults(1)
              ->getSingleResult();
 
         if ($firstJob === $job) {
             $job->setState(Job::STATE_PENDING);
             $this->entityManager->persist($job);
-            $this->entityManager->flush($job);
+            $this->entityManager->flush();
 
             return $job;
         }
 
         $this->entityManager->remove($job);
-        $this->entityManager->flush($job);
+        $this->entityManager->flush();
 
         return $firstJob;
     }
@@ -156,7 +156,7 @@ class JobManager
         list($relClass, $relId) = $this->getRelatedEntityIdentifier($relatedEntity);
 
         $rsm = new ResultSetMappingBuilder($this->entityManager);
-        $rsm->addRootEntityFromClassMetadata('JMSJobQueueBundle:Job', 'j');
+        $rsm->addRootEntityFromClassMetadata(Job::class, 'j');
 
         return $this->entityManager->createNativeQuery("SELECT j.* FROM jms_jobs j INNER JOIN jms_job_related_entities r ON r.job_id = j.id WHERE r.related_class = :relClass AND r.related_id = :relId", $rsm)
                     ->setParameter('relClass', $relClass)
@@ -179,7 +179,7 @@ class JobManager
         list($relClass, $relId) = $this->getRelatedEntityIdentifier($relatedEntity);
 
         $rsm = new ResultSetMappingBuilder($this->entityManager);
-        $rsm->addRootEntityFromClassMetadata('JMSJobQueueBundle:Job', 'j');
+        $rsm->addRootEntityFromClassMetadata(Job::class, 'j');
 
         $sql = "SELECT j.* FROM jms_jobs j INNER JOIN jms_job_related_entities r ON r.job_id = j.id WHERE r.related_class = :relClass AND r.related_id = :relId AND j.command = :command";
         $params = new ArrayCollection();
@@ -189,7 +189,7 @@ class JobManager
 
         if ( ! empty($states)) {
             $sql .= " AND j.state IN (:states)";
-            $params->add(new Parameter('states', $states, Connection::PARAM_STR_ARRAY));
+            $params->add(new Parameter('states', $states, ArrayParameterType::STRING));
         }
 
         return $this->entityManager->createNativeQuery($sql, $rsm)
@@ -207,13 +207,12 @@ class JobManager
             throw new \RuntimeException('$entity must be an object.');
         }
 
-        if ($entity instanceof Proxy) {
-            $entity->__load();
-        }
+        // Make sure lazy-loaded proxies are initialized before reading their identifier.
+        $this->entityManager->initializeObject($entity);
 
-        $relClass = ClassUtils::getClass($entity);
-        $relId = $this->entityManager->getMetadataFactory()
-                    ->getMetadataFor($relClass)->getIdentifierValues($entity);
+        $metadata = $this->entityManager->getClassMetadata($entity::class);
+        $relClass = $metadata->getName();
+        $relId = $metadata->getIdentifierValues($entity);
         asort($relId);
 
         if ( ! $relId) {
@@ -229,36 +228,37 @@ class JobManager
     public function findPendingJob(array $excludedIds = array(), array $excludedQueues = array(), array $restrictedQueues = array())
     {
         $qb = $this->entityManager->createQueryBuilder();
-        $qb->select('j')->from('JMSJobQueueBundle:Job', 'j')
-            ->orderBy('j.priority', 'ASC')
-            ->addOrderBy('j.id', 'ASC');
+        $qb->select('j')->from(Job::class, 'j')
+            // Ascending is the default; passing the direction as a string is deprecated by doctrine/orm 3.8.
+            ->orderBy('j.priority')
+            ->addOrderBy('j.id');
 
         $conditions = array();
 
         $conditions[] = $qb->expr()->isNull('j.workerName');
 
         $conditions[] = $qb->expr()->lt('j.executeAfter', ':now');
-        $qb->setParameter(':now', new \DateTime(), 'datetime');
+        $qb->setParameter('now', new \DateTime(), Types::DATETIME_MUTABLE);
 
         $conditions[] = $qb->expr()->eq('j.state', ':state');
         $qb->setParameter('state', Job::STATE_PENDING);
 
         if ( ! empty($excludedIds)) {
             $conditions[] = $qb->expr()->notIn('j.id', ':excludedIds');
-            $qb->setParameter('excludedIds', $excludedIds, Connection::PARAM_INT_ARRAY);
+            $qb->setParameter('excludedIds', $excludedIds, ArrayParameterType::INTEGER);
         }
 
         if ( ! empty($excludedQueues)) {
             $conditions[] = $qb->expr()->notIn('j.queue', ':excludedQueues');
-            $qb->setParameter('excludedQueues', $excludedQueues, Connection::PARAM_STR_ARRAY);
+            $qb->setParameter('excludedQueues', $excludedQueues, ArrayParameterType::STRING);
         }
 
         if ( ! empty($restrictedQueues)) {
             $conditions[] = $qb->expr()->in('j.queue', ':restrictedQueues');
-            $qb->setParameter('restrictedQueues', $restrictedQueues, Connection::PARAM_STR_ARRAY);
+            $qb->setParameter('restrictedQueues', $restrictedQueues, ArrayParameterType::STRING);
         }
 
-        $qb->where(call_user_func_array(array($qb->expr(), 'andX'), $conditions));
+        $qb->where($qb->expr()->andX(...$conditions));
 
         return $qb->getQuery()->setMaxResults(1)->getOneOrNullResult();
     }
@@ -398,7 +398,7 @@ class JobManager
             return array();
         }
 
-        return $this->entityManager->createQuery("SELECT j, d FROM JMSJobQueueBundle:Job j LEFT JOIN j.dependencies d WHERE j.id IN (:ids)")
+        return $this->entityManager->createQuery(sprintf('SELECT j, d FROM %s j LEFT JOIN j.dependencies d WHERE j.id IN (:ids)', Job::class))
                     ->setParameter('ids', $jobIds)
                     ->getResult();
     }
@@ -414,7 +414,7 @@ class JobManager
             return array();
         }
 
-        return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.id IN (:ids)")
+        return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.id IN (:ids)', Job::class))
                     ->setParameter('ids', $jobIds)
                     ->getResult();
     }
@@ -431,7 +431,7 @@ class JobManager
 
     public function findLastJobsWithError($nbJobs = 10)
     {
-        return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.state IN (:errorStates) AND j.originalJob IS NULL ORDER BY j.closedAt DESC")
+        return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.state IN (:errorStates) AND j.originalJob IS NULL ORDER BY j.closedAt DESC', Job::class))
                     ->setParameter('errorStates', array(Job::STATE_TERMINATED, Job::STATE_FAILED))
                     ->setMaxResults($nbJobs)
                     ->getResult();
@@ -439,7 +439,7 @@ class JobManager
 
     public function getAvailableQueueList(): array
     {
-        $queues =  $this->entityManager->createQuery("SELECT DISTINCT j.queue FROM JMSJobQueueBundle:Job j WHERE j.state IN (:availableStates)  GROUP BY j.queue")
+        $queues =  $this->entityManager->createQuery(sprintf('SELECT DISTINCT j.queue FROM %s j WHERE j.state IN (:availableStates)  GROUP BY j.queue', Job::class))
             ->setParameter('availableStates', array(Job::STATE_RUNNING, Job::STATE_NEW, Job::STATE_PENDING))
             ->getResult();
 
@@ -459,17 +459,12 @@ class JobManager
      */
     public function getAvailableJobsForQueueCount($jobQueue): int
     {
-        $result = $this->entityManager->createQuery("SELECT j.queue FROM JMSJobQueueBundle:Job j WHERE j.state IN (:availableStates) AND j.queue = :queue")
+        $result = $this->entityManager->createQuery(sprintf('SELECT j.queue FROM %s j WHERE j.state IN (:availableStates) AND j.queue = :queue', Job::class))
             ->setParameter('availableStates', array(Job::STATE_RUNNING, Job::STATE_NEW, Job::STATE_PENDING))
             ->setParameter('queue', $jobQueue)
             ->setMaxResults(1)
             ->getOneOrNullResult();
 
-        return count($result);
-    }
-    
-    private function getJobManager(): EntityManagerInterface
-    {
-        return $this->entityManager;
+        return null === $result ? 0 : count($result);
     }
 }

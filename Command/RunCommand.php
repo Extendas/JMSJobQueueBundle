@@ -19,7 +19,6 @@
 namespace JMS\JobQueueBundle\Command;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\ObjectManager;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\Event\NewOutputEvent;
@@ -128,7 +127,6 @@ class RunCommand extends Command
         $this->env = $input->getOption('env');
         $this->verbose = $input->getOption('verbose');
         $this->output = $output;
-        $this->entityManager->getConnection()->getConfiguration()->setSQLLogger(null);
 
         if ($this->verbose) {
             $this->output->writeln('Cleaning up stale jobs');
@@ -327,7 +325,7 @@ class RunCommand extends Command
                 $data['job']->addErrorOutput($newErrorOutput);
                 $data['job']->checked();
                 $this->entityManager->persist($data['job']);
-                $this->entityManager->flush($data['job']);
+                $this->entityManager->flush();
 
                 continue;
             }
@@ -372,7 +370,7 @@ class RunCommand extends Command
 
         $job->setState(Job::STATE_RUNNING);
         $this->entityManager->persist($job);
-        $this->entityManager->flush($job);
+        $this->entityManager->flush();
 
         $args = $this->getBasicCommandLineArgs();
         $args[] = $job->getCommand();
@@ -407,7 +405,7 @@ class RunCommand extends Command
     private function cleanUpStaleJobs($workerName): void
     {
         /** @var Job[] $staleJobs */
-        $staleJobs = $this->entityManager->createQuery("SELECT j FROM ".Job::class." j WHERE j.state = :running AND (j.workerName = :worker OR j.workerName IS NULL)")
+        $staleJobs = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.state = :running AND (j.workerName = :worker OR j.workerName IS NULL)', Job::class))
             ->setParameter('worker', $workerName)
             ->setParameter('running', Job::STATE_RUNNING)
             ->getResult();

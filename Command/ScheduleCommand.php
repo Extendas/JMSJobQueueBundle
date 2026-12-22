@@ -3,6 +3,7 @@
 namespace JMS\JobQueueBundle\Command;
 
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
@@ -114,7 +115,7 @@ class ScheduleCommand extends Command
                 $output->writeln('Scheduling command '.$name);
                 $job = $scheduler->createJob($name, $lastRunAt);
                 $this->entityManager->persist($job);
-                $this->entityManager->flush($job);
+                $this->entityManager->flush();
             }
         }
     }
@@ -137,8 +138,8 @@ class ScheduleCommand extends Command
                 'lastRunAt' => $lastRunAt,
             ),
             array(
-                'now' => 'datetime',
-                'lastRunAt' => 'datetime',
+                'now' => Types::DATETIME_MUTABLE,
+                'lastRunAt' => Types::DATETIME_MUTABLE,
             )
         );
 
@@ -147,7 +148,7 @@ class ScheduleCommand extends Command
         }
 
         /** @var CronJob $cronJob */
-        $cronJob = $this->entityManager->createQuery("SELECT j FROM ".CronJob::class." j WHERE j.command = :command")
+        $cronJob = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.command = :command', CronJob::class))
             ->setParameter('command', $commandName)
             ->setHint(Query::HINT_REFRESH, true)
             ->getSingleResult();

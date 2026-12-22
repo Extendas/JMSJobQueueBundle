@@ -6,32 +6,24 @@ namespace JMS\JobQueueBundle\Entity\Type;
 
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Types\ConversionException;
+use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Doctrine\DBAL\Types\Type;
 
 class SafeObjectType extends Type
 {
+    public const NAME = 'jms_job_safe_object';
+
     public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
     {
         return $platform->getBlobTypeDeclarationSQL($column);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @param mixed $value
-     *
-     * @return string
-     */
-    public function convertToDatabaseValue($value, AbstractPlatform $platform): string
+    public function convertToDatabaseValue(mixed $value, AbstractPlatform $platform): string
     {
         return serialize($value);
     }
 
-    /**
-     * {@inheritDoc}
-     * @return mixed
-     */
-    public function convertToPHPValue($value, AbstractPlatform $platform): mixed
+    public function convertToPHPValue(mixed $value, AbstractPlatform $platform): mixed
     {
         if ($value === null) {
             return null;
@@ -39,8 +31,13 @@ class SafeObjectType extends Type
 
         $value = is_resource($value) ? stream_get_contents($value) : $value;
 
-        set_error_handler(function (int $code, string $message): bool {
-            throw ConversionException::conversionFailedUnserialization($this->getName(), $message);
+        set_error_handler(function (int $code, string $message) use ($value): bool {
+            // DBAL 4 replaced the static factories of ConversionException with dedicated exception classes.
+            if (class_exists(ValueNotConvertible::class)) {
+                throw ValueNotConvertible::new($value, self::NAME, $message);
+            }
+
+            throw ConversionException::conversionFailedUnserialization(self::NAME, $message);
         });
 
         try {
@@ -52,11 +49,11 @@ class SafeObjectType extends Type
 
     public function getName(): string
     {
-        return 'jms_job_safe_object';
+        return self::NAME;
     }
 
     /**
-     * {@inheritdoc}
+     * Only used by doctrine/dbal 3, which needs the comment hint to tell this type apart from a plain BLOB.
      */
     public function requiresSQLCommentHint(AbstractPlatform $platform): bool
     {
