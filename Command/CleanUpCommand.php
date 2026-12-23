@@ -3,17 +3,20 @@
 namespace JMS\JobQueueBundle\Command;
 
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\ORMException;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\OptimisticLockException;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(name: CleanUpCommand::COMMAND_NAME, description: 'Cleans up jobs which exceed the maximum retention time.')]
 class CleanUpCommand extends Command
 {
     public const COMMAND_NAME = 'jms-job-queue:clean-up';
@@ -23,20 +26,14 @@ class CleanUpCommand extends Command
 
     public function __construct(EntityManagerInterface $entityManager, JobManager $jobManager)
     {
-        parent::__construct(self::COMMAND_NAME);
+        parent::__construct();
         $this->entityManager = $entityManager;
         $this->jobManager = $jobManager;
-    }
-
-    public static function getDefaultName(): string
-    {
-        return self::COMMAND_NAME;
     }
 
     protected function configure(): void
     {
         $this
-            ->setDescription('Cleans up jobs which exceed the maximum retention time.')
             ->addOption('max-retention', null, InputOption::VALUE_REQUIRED, 'The maximum retention time (value must be parsable by DateTime).', '7 days')
             ->addOption('max-retention-succeeded', null, InputOption::VALUE_REQUIRED, 'The maximum retention time for succeeded jobs (value must be parsable by DateTime).', '1 hour')
             ->addOption('per-call', null, InputOption::VALUE_REQUIRED, 'The maximum number of jobs to clean-up per call.', 1000)
@@ -86,11 +83,11 @@ class CleanUpCommand extends Command
             $this->entityManager->clear();
 
             /** @var Job $job */
-            $job = $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j
+            $job = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j
                                       WHERE j.state = :running AND j.workerName IS NOT NULL AND j.checkedAt < :maxAge
-                                                AND j.id NOT IN (:excludedIds)")
+                                                AND j.id NOT IN (:excludedIds)', Job::class))
                 ->setParameter('running', Job::STATE_RUNNING)
-                ->setParameter('maxAge', new \DateTime('-5 minutes'), 'datetime')
+                ->setParameter('maxAge', new \DateTime('-5 minutes'), Types::DATETIME_MUTABLE)
                 ->setParameter('excludedIds', $excludedIds)
                 ->setMaxResults(1)
                 ->getOneOrNullResult();
@@ -129,7 +126,7 @@ class CleanUpCommand extends Command
 
             $this->entityManager->remove($job);
 
-            if ($count >= $input->getOption('per-call')) {
+            if ($count >= (int) $input->getOption('per-call')) {
                 break;
             }
         }
@@ -143,7 +140,7 @@ class CleanUpCommand extends Command
      * @throws ORMException
      * @throws OptimisticLockException
      */
-    private function resolveDependencies(Job $job)
+    private function resolveDependencies(Job $job): void
     {
         // If this job has failed, or has otherwise not succeeded, we need to set the
         // incoming dependencies to failed if that has not been done already.
@@ -168,7 +165,7 @@ class CleanUpCommand extends Command
     private function findExpiredJobs(InputInterface $input): \Generator
     {
         $succeededJobs = function(array $excludedIds) use ($input) {
-            return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.closedAt < :maxRetentionTime AND j.originalJob IS NULL AND j.state = :succeeded AND j.id NOT IN (:excludedIds)")
+            return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.closedAt < :maxRetentionTime AND j.originalJob IS NULL AND j.state = :succeeded AND j.id NOT IN (:excludedIds)', Job::class))
                 ->setParameter('maxRetentionTime', new \DateTime('-'.$input->getOption('max-retention-succeeded')))
                 ->setParameter('excludedIds', $excludedIds)
                 ->setParameter('succeeded', Job::STATE_FINISHED)
@@ -178,7 +175,7 @@ class CleanUpCommand extends Command
         yield from $this->whileResults( $succeededJobs );
 
         $finishedJobs = function(array $excludedIds) use ($input) {
-            return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.closedAt < :maxRetentionTime AND j.originalJob IS NULL AND j.id NOT IN (:excludedIds)")
+            return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.closedAt < :maxRetentionTime AND j.originalJob IS NULL AND j.id NOT IN (:excludedIds)', Job::class))
                 ->setParameter('maxRetentionTime', new \DateTime('-'.$input->getOption('max-retention')))
                 ->setParameter('excludedIds', $excludedIds)
                 ->setMaxResults(100)
@@ -187,7 +184,7 @@ class CleanUpCommand extends Command
         yield from $this->whileResults( $finishedJobs );
 
         $canceledJobs = function(array $excludedIds) use ($input) {
-            return $this->entityManager->createQuery("SELECT j FROM JMSJobQueueBundle:Job j WHERE j.state = :canceled AND j.createdAt < :maxRetentionTime AND j.originalJob IS NULL AND j.id NOT IN (:excludedIds)")
+            return $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.state = :canceled AND j.createdAt < :maxRetentionTime AND j.originalJob IS NULL AND j.id NOT IN (:excludedIds)', Job::class))
                 ->setParameter('maxRetentionTime', new \DateTime('-'.$input->getOption('max-retention')))
                 ->setParameter('canceled', Job::STATE_CANCELED)
                 ->setParameter('excludedIds', $excludedIds)

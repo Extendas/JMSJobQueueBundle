@@ -116,39 +116,20 @@
 
     {% if job.stackTrace is not empty %}
         <h3>Stack Trace</h3>
-        {% for index, exception in job.stackTrace.toarray %}
-            <div class="trace trace-as-html">
-                <div class="trace-details">
-                    <div class="trace-head">
-            <span class="sf-toggle" data-toggle-selector="#trace-html-{{ index }}" data-toggle-initial="{{ loop.first ? "display" }}">
-                <h3 class="trace-class">
-                    <span class="trace-namespace">
-                        {{ exception.class|split('\\')|slice(0, -1)|join('\\') }}
-                        {{- exception.class|split('\\')|length > 1 ? '\\' }}
-                    </span>
-                    {{ exception.class|split('\\')|last }}
-
-                    <span class="icon icon-close">{{ include('@Twig/images/icon-minus-square-o.svg') }}</span>
-                    <span class="icon icon-open">{{ include('@Twig/images/icon-plus-square-o.svg') }}</span>
-                </h3>
-
-                {% if exception.message is not empty and index > 1 %}
-                    <p class="break-long-words trace-message">{{ exception.message }}</p>
+        {% for exception in job.stackTrace.toArray %}
+            <div class="trace">
+                <h4 class="trace-class">{{ exception.class }}</h4>
+                {% if exception.message is not empty %}
+                    <p class="trace-message">{{ exception.message }}</p>
                 {% endif %}
-            </span>
-                    </div>
-
-                    <div id="trace-html-{{ index }}" class="sf-toggle-content">
-                        {% set _is_first_user_code = true %}
-                        {% for i, trace in exception.trace %}
-                            {% set _display_code_snippet = _is_first_user_code and ('/vendor/' not in trace.file) and ('/var/cache/' not in trace.file) and (trace.file is not empty) %}
-                            {% if _display_code_snippet %}{% set _is_first_user_code = false %}{% endif %}
-                            <div class="trace-line">
-                                {{ include('@Twig/Exception/trace.html.twig', { prefix: index, i: i, trace: trace, _display_code_snippet: _display_code_snippet }, with_context = false) }}
-                            </div>
-                        {% endfor %}
-                    </div>
-                </div>
+                <ol class="trace-lines">
+                    {% for trace in exception.trace %}
+                        <li>
+                            {%- if trace.function %}<strong>{{ trace.class }}{{ trace.type }}{{ trace.function }}()</strong>{% endif -%}
+                            {%- if trace.file %} in <code>{{ trace.file }}</code> line {{ trace.line }}{% endif -%}
+                        </li>
+                    {% endfor %}
+                </ol>
             </div>
         {% endfor %}
     {% endif %}
@@ -171,27 +152,6 @@
             </a>
             <p style="margin-bottom: 0; line-height: 30px">Click on the next button to create a new job to retry this failed one.</p>
         </div>
-    {% endif %}
-
-    {% if statisticData is not empty %}
-        <h3>Statistics</h3>
-        <div id="statistics" style="width:900px; height:300px;"></div>
-    {% endif %}
-
-{% endblock %}
-
-{% block javascripts %}
-    {{ parent() }}
-
-    {% if statisticData is not empty %}
-        <script type="text/javascript" src="https://www.google.com/jsapi"></script>
-        <script type="text/javascript">
-            google.load("visualization", "1", {packages:["corechart"]});
-            google.setOnLoadCallback(function() {
-                var chart = new google.visualization.LineChart($('#statistics').get(0));
-                chart.draw(google.visualization.arrayToDataTable({{ statisticData|json_encode|raw }}), {{ statisticOptions|json_encode|raw }});
-            });
-        </script>
     {% endif %}
 
 {% endblock %}

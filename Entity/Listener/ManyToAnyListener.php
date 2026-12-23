@@ -1,9 +1,10 @@
 <?php
 
 namespace JMS\JobQueueBundle\Entity\Listener;
-use Doctrine\Common\Util\ClassUtils;
+
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Schema\SchemaException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Doctrine\Persistence\Mapping\MappingException;
@@ -22,14 +23,13 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class ManyToAnyListener
 {
-    private $registry;
-    private $ref;
+    private ManagerRegistry $registry;
+    private \ReflectionProperty $ref;
 
     public function __construct(ManagerRegistry $registry)
     {
         $this->registry = $registry;
-        $this->ref = new \ReflectionProperty('JMS\JobQueueBundle\Entity\Job', 'relatedEntities');
-        $this->ref->setAccessible(true);
+        $this->ref = new \ReflectionProperty(Job::class, 'relatedEntities');
     }
 
     public function postLoad(LifecycleEventArgs $event): void
@@ -70,8 +70,9 @@ class ManyToAnyListener
 
         $con = $event->getObjectManager()->getConnection();
         foreach ($this->ref->getValue($entity) as $relatedEntity) {
-            $relClass = ClassUtils::getClass($relatedEntity);
-            $relId = $this->registry->getManagerForClass($relClass)->getMetadataFactory()->getMetadataFor($relClass)->getIdentifierValues($relatedEntity);
+            $relMetadata = $this->registry->getManagerForClass($relatedEntity::class)->getClassMetadata($relatedEntity::class);
+            $relClass = $relMetadata->getName();
+            $relId = $relMetadata->getIdentifierValues($relatedEntity);
             asort($relId);
 
             if ( ! $relId) {
@@ -92,18 +93,21 @@ class ManyToAnyListener
      */
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void
     {
-        $schema = $event->getSchema();
-
         // When using multiple entity managers ignore events that are triggered by other entity managers.
-        if ($event->getEntityManager()->getMetadataFactory()->isTransient('JMS\JobQueueBundle\Entity\Job')) {
+        if ($event->getEntityManager()->getMetadataFactory()->isTransient(Job::class)) {
             return;
         }
 
-        $table = $schema->createTable('jms_job_related_entities');
-        $table->addColumn('job_id', 'bigint', array('notnull' => true, 'unsigned' => true));
-        $table->addColumn('related_class', 'string', array('notnull' => true, 'length' => '150'));
-        $table->addColumn('related_id', 'string', array('notnull' => true, 'length' => '100'));
-        $table->setPrimaryKey(array('job_id', 'related_class', 'related_id'));
-        $table->addForeignKeyConstraint('jms_jobs', array('job_id'), array('id'));
+        AuxiliaryTable::add(
+            $event,
+            'jms_job_related_entities',
+            array(
+                'job_id' => array('type' => Types::BIGINT, 'unsigned' => true),
+                'related_class' => array('type' => Types::STRING, 'length' => 150),
+                'related_id' => array('type' => Types::STRING, 'length' => 100),
+            ),
+            array('job_id', 'related_class', 'related_id'),
+            array('table' => 'jms_jobs', 'columns' => array('job_id'), 'referencedColumns' => array('id'))
+        );
     }
 }

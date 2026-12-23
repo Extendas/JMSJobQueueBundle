@@ -1,0 +1,4 @@
+jms_job_queue:
+    resource: '@JMSJobQueueBundle/Controller/'
+    type: attribute
+    prefix: /jobs

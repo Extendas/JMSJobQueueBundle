@@ -15,10 +15,10 @@ class SignalTest extends TestCase
             $this->markTestSkipped('PCNTL extension is not loaded.');
         }
 
-        $proc = new Process(['exec', PHP_BINARY, escapeshellarg(__DIR__.'/console'), 'jms-job-queue:run', '--worker-name=test', '--verbose', '--max-runtime=999999']);
+        $proc = new Process([PHP_BINARY, __DIR__.'/console', 'jms-job-queue:run', '--worker-name=test', '--verbose', '--max-runtime=999999']);
         $proc->start();
 
-        usleep(5E5);
+        usleep(500000);
 
         $this->assertTrue($proc->isRunning(), 'Process exited prematurely: '.$proc->getOutput().$proc->getErrorOutput());
         $this->assertTrueWithin(
@@ -47,7 +47,7 @@ class SignalTest extends TestCase
             }
         );
 
-        $this->assertContains('All jobs finished, exiting.', $proc->getOutput());
+        $this->assertStringContainsString('All jobs finished, exiting.', $proc->getOutput());
     }
 
     private function assertTrueWithin($seconds, callable $block, callable $failureHandler)
@@ -63,7 +63,7 @@ class SignalTest extends TestCase
                 $this->fail('Failure handler did not raise an exception.');
             }
 
-            usleep(2E5);
+            usleep(200000);
         }
     }
 }

@@ -30,13 +30,9 @@ use Symfony\Component\ErrorHandler\Exception\FlattenException;
  * @author Johannes M. Schmitt <schmittjoh@gmail.com>
  */
 #[ORM\Entity()]
-#[ORM\Table(
-    name: 'jms_jobs',
-    indexes: [
-        new ORM\Index(name: 'cmd_search_index', columns: ['command']),
-        new ORM\Index(name: 'sorting_index', columns: ['state', 'priority', 'id']),
-    ]
-)]
+#[ORM\Table(name: 'jms_jobs')]
+#[ORM\Index(name: 'cmd_search_index', columns: ['command'])]
+#[ORM\Index(name: 'sorting_index', columns: ['state', 'priority', 'id'])]
 #[ORM\ChangeTrackingPolicy('DEFERRED_EXPLICIT')]
 class Job
 {
@@ -434,7 +430,7 @@ class Job
 
     public function setRuntime($time)
     {
-        $this->runtime = (integer) $time;
+        $this->runtime = (int) $time;
     }
 
     public function getMemoryUsage()
@@ -493,7 +489,7 @@ class Job
 
     public function setMaxRuntime($time)
     {
-        $this->maxRuntime = (integer) $time;
+        $this->maxRuntime = (int) $time;
     }
 
     public function getMaxRuntime()
@@ -513,7 +509,7 @@ class Job
 
     public function setMaxRetries($tries)
     {
-        $this->maxRetries = (integer) $tries;
+        $this->maxRetries = (int) $tries;
     }
 
     public function isRetryAllowed()

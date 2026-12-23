@@ -5,23 +5,21 @@ namespace JMS\JobQueueBundle\Tests\Functional;
 // Set-up composer auto-loading if Client is insulated.
 call_user_func(function() {
     if ( ! is_file($autoloadFile = __DIR__.'/../../vendor/autoload.php')) {
-        throw new \LogicException('The autoload file "vendor/autoload.php" was not found. Did you run "composer install --dev"?');
+        throw new \LogicException('The autoload file "vendor/autoload.php" was not found. Did you run "composer install"?');
     }
 
     require_once $autoloadFile;
 });
 
-//\Doctrine\Common\Annotations\AnnotationRegistry::registerLoader('class_exists');
-
-use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Config\Loader\LoaderInterface;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
 
 class AppKernel extends Kernel
 {
-    private $config;
+    private string $config;
 
-    public function __construct($config)
+    public function __construct(string $config)
     {
         parent::__construct('test', false);
 
@@ -42,7 +40,6 @@ class AppKernel extends Kernel
         return array(
             new \Symfony\Bundle\FrameworkBundle\FrameworkBundle(),
             new \Doctrine\Bundle\DoctrineBundle\DoctrineBundle(),
-            new \Doctrine\Bundle\FixturesBundle\DoctrineFixturesBundle(),
             new \Symfony\Bundle\TwigBundle\TwigBundle(),
 
             new \JMS\JobQueueBundle\Tests\Functional\TestBundle\TestBundle(),
@@ -50,9 +47,14 @@ class AppKernel extends Kernel
         );
     }
 
-    public function registerContainerConfiguration(LoaderInterface $loader)
+    public function registerContainerConfiguration(LoaderInterface $loader): void
     {
         $loader->load($this->config);
+    }
+
+    public function getProjectDir(): string
+    {
+        return __DIR__;
     }
 
     public function getCacheDir(): string
@@ -68,15 +70,5 @@ class AppKernel extends Kernel
     public function getLogDir(): string
     {
         return sys_get_temp_dir().'/'.Kernel::VERSION.'/JMSJobQueueBundle/'.substr(sha1($this->config), 0, 6).'/logs';
-    }
-
-    public function serialize()
-    {
-        return $this->config;
-    }
-
-    public function unserialize($config)
-    {
-        $this->__construct($config);
     }
 }

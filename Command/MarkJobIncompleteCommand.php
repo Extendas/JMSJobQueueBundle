@@ -6,12 +6,14 @@ use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\ORM\EntityManager;
 use JMS\JobQueueBundle\Entity\Job;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputArgument;
 
+#[AsCommand(name: MarkJobIncompleteCommand::COMMAND_NAME, description: 'Internal command (do not use). It marks jobs as incomplete.')]
 class MarkJobIncompleteCommand extends Command
 {
     public const COMMAND_NAME = 'jms-job-queue:mark-incomplete';
@@ -21,21 +23,15 @@ class MarkJobIncompleteCommand extends Command
 
     public function __construct(ManagerRegistry $managerRegistry, JobManager $jobManager)
     {
-        parent::__construct(self::COMMAND_NAME);
+        parent::__construct();
 
         $this->registry = $managerRegistry;
         $this->jobManager = $jobManager;
     }
 
-    public static function getDefaultName(): string
-    {
-        return self::COMMAND_NAME;
-    }
-
     protected function configure(): void
     {
         $this
-            ->setDescription('Internal command (do not use). It marks jobs as incomplete.')
             ->addArgument('job-id', InputArgument::REQUIRED, 'The ID of the Job.')
         ;
     }
@@ -50,7 +46,7 @@ class MarkJobIncompleteCommand extends Command
         $em = $this->registry->getManagerForClass(Job::class);
 
         /** @var Job|null $job */
-        $job = $em->createQuery("SELECT j FROM ".Job::class." j WHERE j.id = :id")
+        $job = $em->createQuery(sprintf('SELECT j FROM %s j WHERE j.id = :id', Job::class))
             ->setParameter('id', $input->getArgument('job-id'))
             ->getOneOrNullResult();
 

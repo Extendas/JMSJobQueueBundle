@@ -4,6 +4,8 @@ Installation
 Installing JMSJobQueueBundle
 ============================
 
+The bundle requires PHP 8.4 or newer, Symfony 6.4 or 7.4, and Doctrine ORM 2.17+ or 3.x.
+
 You can easily install JMSJobQueueBundle with composer. Just add the following
 to your `composer.json`file:
 
@@ -56,48 +58,29 @@ Finally, have your ``app/console`` use JMSJobQueueBundle's ``Application``:
 Enabling the Webinterface
 =========================
 If you also want to use the webinterface where you can view the outputs, and
-exception stack traces for your jobs, you need to add the following to your
-
-``routing.yml``:
-
-.. code-block :: yaml
-
-    JMSJobQueueBundle:
-        resource: "@JMSJobQueueBundle/Controller/"
-        type: annotation
-        prefix: /jobs
-
-Then, update your dependencies using
+exception stack traces for your jobs, install Twig and the Asset component:
 
 .. code-block :: bash
 
-    php composer.phar update
+    composer require symfony/twig-bundle symfony/asset
 
-And add the JMSDiExtraBundle and JMSAopBundle to your appKernel.php:
-
-.. code-block :: php
-    
-    <?php
-
-    // in AppKernel::registerBundles()
-    $bundles = array(
-        // ...
-        new JMS\DiExtraBundle\JMSDiExtraBundle($this),
-        new JMS\AopBundle\JMSAopBundle(),
-        // ...
-    );
-
-Typically, you would also want to add some access control restrictions for these
-actions. If you are using ``JMSSecurityExtraBundle`` this could look like this:
+Then import the bundle's routes, for example in ``config/routes/jms_job_queue.yaml``:
 
 .. code-block :: yaml
 
-    jms_security_extra:
-        method_access_control:
-            "JMSJobQueueBundle:.*:.*": "hasRole('ROLE_ADMIN')"
+    jms_job_queue:
+        resource: "@JMSJobQueueBundle/Controller/"
+        type: attribute
+        prefix: /jobs
 
-This will require the user to have the role ``ROLE_ADMIN`` if he wants to access
-any action from this bundle.
+Typically, you would also want to restrict access to these pages, for example
+with an ``access_control`` rule in ``config/packages/security.yaml``:
+
+.. code-block :: yaml
+
+    security:
+        access_control:
+            - { path: ^/jobs, roles: ROLE_ADMIN }
 
 Setting Up supervisord
 ======================

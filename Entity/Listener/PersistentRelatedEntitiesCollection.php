@@ -9,6 +9,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Criteria;
 use Doctrine\Common\Collections\Expr\ClosureExpressionVisitor;
 use Doctrine\Common\Collections\Selectable;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 use JMS\JobQueueBundle\Entity\Job;
 
@@ -511,10 +512,15 @@ class PersistentRelatedEntitiesCollection implements Collection, Selectable
             return;
         }
 
-        $con = $this->registry->getManagerForClass('JMSJobQueueBundle:Job')->getConnection();
+        $con = $this->registry->getManagerForClass(Job::class)->getConnection();
         $entitiesPerClass = array();
         $count = 0;
-        foreach ($con->query("SELECT related_class, related_id FROM jms_job_related_entities WHERE job_id = ".$this->job->getId()) as $data) {
+        $result = $con->executeQuery(
+            "SELECT related_class, related_id FROM jms_job_related_entities WHERE job_id = :id",
+            array('id' => $this->job->getId()),
+            array('id' => ParameterType::INTEGER)
+        );
+        foreach ($result->iterateAssociative() as $data) {
             $count += 1;
             $entitiesPerClass[$data['related_class']][] = json_decode($data['related_id'], true);
         }
@@ -555,11 +561,21 @@ class PersistentRelatedEntitiesCollection implements Collection, Selectable
 
     public function findFirst(Closure $p)
     {
-        // TODO: Implement findFirst() method.
+        $this->initialize();
+
+        foreach ($this->entities as $key => $element) {
+            if ($p($key, $element)) {
+                return $element;
+            }
+        }
+
+        return null;
     }
 
     public function reduce(Closure $func, mixed $initial = null)
     {
-        // TODO: Implement reduce() method.
+        $this->initialize();
+
+        return array_reduce($this->entities, $func, $initial);
     }
 }

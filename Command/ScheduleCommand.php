@@ -3,6 +3,7 @@
 namespace JMS\JobQueueBundle\Command;
 
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
@@ -11,11 +12,13 @@ use JMS\JobQueueBundle\Console\CronCommand;
 use JMS\JobQueueBundle\Cron\CommandScheduler;
 use JMS\JobQueueBundle\Cron\JobScheduler;
 use JMS\JobQueueBundle\Entity\CronJob;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(name: ScheduleCommand::COMMAND_NAME, description: 'Schedules jobs at defined intervals')]
 class ScheduleCommand extends Command
 {
     public const COMMAND_NAME = 'jms-job-queue:schedule';
@@ -26,22 +29,16 @@ class ScheduleCommand extends Command
 
     public function __construct(EntityManagerInterface $entityManager, iterable $schedulers, iterable $cronCommands)
     {
-        parent::__construct(self::COMMAND_NAME);
+        parent::__construct();
 
         $this->entityManager = $entityManager;
         $this->schedulers = $schedulers;
         $this->cronCommands = $cronCommands;
     }
 
-    public static function getDefaultName(): string
-    {
-        return self::COMMAND_NAME;
-    }
-
     protected function configure(): void
     {
         $this
-            ->setDescription('Schedules jobs at defined intervals')
             ->addOption('max-runtime', null, InputOption::VALUE_REQUIRED, 'The maximum runtime of this command.', 3600)
             ->addOption('min-job-interval', null, InputOption::VALUE_REQUIRED, 'The minimum time between schedules jobs in seconds.', 5)
         ;
@@ -52,15 +49,15 @@ class ScheduleCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $maxRuntime = $input->getOption('max-runtime');
+        $maxRuntime = (int) $input->getOption('max-runtime');
         if ($maxRuntime > 300) {
-            $maxRuntime += random_int(0, (integer)($input->getOption('max-runtime') * 0.05));
+            $maxRuntime += random_int(0, (int) ($maxRuntime * 0.05));
         }
         if ($maxRuntime <= 0) {
             throw new \RuntimeException('Max. runtime must be greater than zero.');
         }
 
-        $minJobInterval = (integer)$input->getOption('min-job-interval');
+        $minJobInterval = (int)$input->getOption('min-job-interval');
         if ($minJobInterval <= 0) {
             throw new \RuntimeException('Min. job interval must be greater than zero.');
         }
@@ -87,7 +84,7 @@ class ScheduleCommand extends Command
 
             $timeToWait = microtime(true) - $lastRunAt + $minJobInterval;
             if ($timeToWait > 0) {
-                usleep($timeToWait * 1E6);
+                usleep((int) ($timeToWait * 1E6));
             }
         }
 
@@ -114,7 +111,7 @@ class ScheduleCommand extends Command
                 $output->writeln('Scheduling command '.$name);
                 $job = $scheduler->createJob($name, $lastRunAt);
                 $this->entityManager->persist($job);
-                $this->entityManager->flush($job);
+                $this->entityManager->flush();
             }
         }
     }
@@ -124,7 +121,7 @@ class ScheduleCommand extends Command
      * @throws Exception
      * @throws NoResultException
      */
-    private function acquireLock($commandName, \DateTime $lastRunAt): array
+    private function acquireLock(string $commandName, \DateTime $lastRunAt): array
     {
         $con = $this->entityManager->getConnection();
 
@@ -137,8 +134,8 @@ class ScheduleCommand extends Command
                 'lastRunAt' => $lastRunAt,
             ),
             array(
-                'now' => 'datetime',
-                'lastRunAt' => 'datetime',
+                'now' => Types::DATETIME_MUTABLE,
+                'lastRunAt' => Types::DATETIME_MUTABLE,
             )
         );
 
@@ -147,7 +144,7 @@ class ScheduleCommand extends Command
         }
 
         /** @var CronJob $cronJob */
-        $cronJob = $this->entityManager->createQuery("SELECT j FROM ".CronJob::class." j WHERE j.command = :command")
+        $cronJob = $this->entityManager->createQuery(sprintf('SELECT j FROM %s j WHERE j.command = :command', CronJob::class))
             ->setParameter('command', $commandName)
             ->setHint(Query::HINT_REFRESH, true)
             ->getSingleResult();

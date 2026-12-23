@@ -2,48 +2,41 @@
 
 namespace JMS\JobQueueBundle\Controller;
 
-use Doctrine\Common\Util\ClassUtils;
-use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use JMS\JobQueueBundle\Entity\Job;
 use JMS\JobQueueBundle\Entity\Repository\JobManager;
 use JMS\JobQueueBundle\View\JobFilter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Routing\Attribute\Route;
 
 class JobController extends AbstractController
 {
-    private ContainerBagInterface $containerBag;
     private JobManager $jobManager;
     private EntityManagerInterface $entityManager;
 
     public function __construct(
         EntityManagerInterface $entityManager,
-        ContainerBagInterface $containerBag,
         JobManager $jobManager
     )
     {
         $this->entityManager = $entityManager;
-        $this->containerBag = $containerBag;
         $this->jobManager = $jobManager;
     }
 
-    /**
-     * @Route("/", name = "jms_jobs_overview")
-     */
+    #[Route('/', name: 'jms_jobs_overview')]
     public function overviewAction(Request $request): Response
     {
         $jobFilter = JobFilter::fromRequest($request);
 
         $qb = $this->entityManager->createQueryBuilder();
-        $qb->select('j')->from('JMSJobQueueBundle:Job', 'j')
+        $qb->select('j')->from(Job::class, 'j')
             ->where($qb->expr()->isNull('j.originalJob'))
-            ->orderBy('j.id', 'desc');
+            // Raw DQL part: orderBy('j.id', 'DESC') is deprecated by doctrine/orm 3.8 in favour of an enum older versions don't know.
+            ->add('orderBy', 'j.id DESC');
 
         $lastJobsWithError = $jobFilter->isDefaultPage() ? $this->jobManager->findLastJobsWithError(5) : [];
         foreach ($lastJobsWithError as $i => $job) {
@@ -82,71 +75,27 @@ class JobController extends AbstractController
         ));
     }
 
-    /**
-     * @Route("/{id}", name = "jms_jobs_details")
-     * @throws Exception
-     */
+    #[Route('/{id}', name: 'jms_jobs_details')]
     public function detailsAction(Job $job): Response
     {
         $relatedEntities = array();
         foreach ($job->getRelatedEntities() as $entity) {
-            $class = ClassUtils::getClass($entity);
+            $metadata = $this->entityManager->getClassMetadata($entity::class);
             $relatedEntities[] = array(
-                'class' => $class,
-                'id' => json_encode($this->entityManager->getClassMetadata($class)->getIdentifierValues($entity)),
+                'class' => $metadata->getName(),
+                'id' => json_encode($metadata->getIdentifierValues($entity)),
                 'raw' => $entity,
             );
-        }
-
-        $statisticData = $statisticOptions = array();
-        if ($this->containerBag->get('jms_job_queue.statistics')) {
-            $dataPerCharacteristic = array();
-            foreach ($this->entityManager->getConnection()->executeQuery("SELECT * FROM jms_job_statistics WHERE job_id = ".$job->getId()) as $row) {
-                $dataPerCharacteristic[$row['characteristic']][] = array(
-                    // hack because postgresql lower-cases all column names.
-                    array_key_exists('createdAt', $row) ? $row['createdAt'] : $row['createdat'],
-                    array_key_exists('charValue', $row) ? $row['charValue'] : $row['charvalue'],
-                );
-            }
-
-            if ($dataPerCharacteristic) {
-                $statisticData = array(array_merge(array('Time'), $chars = array_keys($dataPerCharacteristic)));
-                $startTime = strtotime($dataPerCharacteristic[$chars[0]][0][0]);
-                $endTime = strtotime($dataPerCharacteristic[$chars[0]][count($dataPerCharacteristic[$chars[0]])-1][0]);
-                $scaleFactor = $endTime - $startTime > 300 ? 1/60 : 1;
-
-                // This assumes that we have the same number of rows for each characteristic.
-                for ($i=0,$c=count(reset($dataPerCharacteristic)); $i<$c; $i++) {
-                    $row = array((strtotime($dataPerCharacteristic[$chars[0]][$i][0]) - $startTime) * $scaleFactor);
-                    foreach ($chars as $name) {
-                        $value = (float) $dataPerCharacteristic[$name][$i][1];
-
-                        switch ($name) {
-                            case 'memory':
-                                $value /= 1024 * 1024;
-                                break;
-                        }
-
-                        $row[] = $value;
-                    }
-
-                    $statisticData[] = $row;
-                }
-            }
         }
 
         return $this->render('@JMSJobQueue/Job/details.html.twig', array(
             'job' => $job,
             'relatedEntities' => $relatedEntities,
             'incomingDependencies' => $this->jobManager->getIncomingDependencies($job),
-            'statisticData' => $statisticData,
-            'statisticOptions' => $statisticOptions,
         ));
     }
 
-    /**
-     * @Route("/{id}/retry", name = "jms_jobs_retry_job")
-     */
+    #[Route('/{id}/retry', name: 'jms_jobs_retry_job')]
     public function retryJobAction(Job $job): RedirectResponse
     {
         $state = $job->getState();
